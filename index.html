@@ -188,11 +188,11 @@
 
   // ───────── 时间轴（秒，从点击礼物开始） ─────────
   var TL = { POP: 0.5, ARC0: 0.62, BURST: 6.7, GATHER: 9.8, BLOOM: 12.2, RIBBON: 15.4, RIB_DUR: 4.6, HEART: 20.4, TEXT: 22.0 };
-  var APEX_Y = 1.03, TREE_R = 0.47, RIB_TURNS = 4.5, HEART_Y = 1.122, HEART_S = 0.066;
+  var APEX_Y = 1.03, TREE_R = 0.47, RIB_TURNS = 4.5, HEART_Y = 1.084, HEART_S = 0.070;
   var TILT = 0.2, CAMD = 3.4, R0 = 0.64, SP_TURNS = 3.4;
 
   var N_TREE = MOBILE ? 36000 : 80000, N_RIB = MOBILE ? 5200 : 9000, N_HEART = MOBILE ? 4800 : 7200,
-      N_GROUND = MOBILE ? 4000 : 6500, N_STAR = MOBILE ? 560 : 1000, MAX_DYN = 12000;
+      N_GROUND = MOBILE ? 9000 : 16000, N_STAR = MOBILE ? 560 : 1000, MAX_DYN = 12000;
 
   var PAL = { pink: [1.0, 0.45, 0.72], soft: [1.0, 0.74, 0.87], white: [1.0, 0.95, 0.97], gold: [1.0, 0.77, 0.38],
               blue: [0.45, 0.70, 1.0], lilac: [0.78, 0.56, 1.0] };
@@ -296,6 +296,9 @@
     '  if (aKind > 1.5) alpha *= mix(1.0, 0.5, e2);',
     '  alpha *= tw * (1.0 + sin(b*PI)*0.9);',
     '  alpha *= 0.58 + 0.42*smoothstep(-0.6, 0.4, front);',
+    '  float limb = 1.0 - abs(front) / max(Rr*breath, 0.02);',
+    '  float edgeB = e2 * smoothstep(0.5, 0.97, limb) * step(aKind, 1.5);',
+    '  alpha *= 1.0 + 0.6*edgeB; size *= 1.0 + 0.18*edgeB;',
     '  float dimR = smoothstep(-0.02, 0.06, uRib) * (1.0 - smoothstep(0.95, 1.18, uRib));',
     '  alpha *= 1.0 - 0.38*dimR;',
     '  float rrN = clamp(Rr / max(0.2, 0.95*uDisc), 0.0, 1.0);',
@@ -378,26 +381,44 @@
     '}'
   ].join('\n');
 
-  // 树底旋转星尘光环
+  // 地面星尘：成树后从树根向外铺开的一大片闪粉地毯 + 树根光环 + 闪烁星点 + 缓缓升起的光尘
   var V_GROUND = VHEAD + [
     'attribute vec4 aRnd; attribute vec4 aColS;',
     'void main(){',
     '  float r0 = aRnd.x, r1 = aRnd.y, r2 = aRnd.z, r3 = aRnd.w;',
-    '  float ap = smoothstep(0.0, 1.0, (uT - (T_BLOOM - 0.8) - r3*1.2) / 1.6);',
-    '  if (ap <= 0.0) { hide(); return; }',
-    '  float wide = step(0.78, r2);',
-    '  float rad = wide > 0.5 ? (0.55 + 1.15*pow(r0, 0.8)) : (0.2 + 0.56*pow(r0, 0.75));',
-    '  rad = mix(rad, floor(rad*16.0 + 0.5)/16.0, 0.5*(1.0 - wide));',
-    '  float ang = r1*6.2831853 + uTime*0.32/(rad + 0.25);',
-    '  rad *= mix(0.25, 1.0, eOut(ap));',
-    '  float y = (r2 - 0.5)*0.035*(1.0 - wide) - 0.012 + (r3 - 0.5)*0.03*wide;',
-    '  vec3 p = vec3(cos(ang)*rad, y, sin(ang)*rad);',
+    '  float wave = (uT - T_BLOOM - 0.4) * 0.85;',
+    '  if (wave <= 0.0) { hide(); return; }',
+    '  float ring = step(0.60, r2) * step(r2, 0.76);',
+    '  float spk = step(0.76, r2) * step(r2, 0.88);',
+    '  float mote = step(0.88, r2);',
+    '  float rad = 0.16 + 1.42*pow(r0, 0.8);',
+    '  if (ring > 0.5) rad = 0.36 + 0.34*pow(r0, 1.3);',
+    '  if (mote > 0.5) rad = 0.12 + 0.95*r0;',
+    '  float ang = r1*6.2831853 + uTime*0.05/(rad + 0.4) + ring*uTime*0.25;',
+    '  float zK = mix(0.36, 0.58, clamp((uDisc - 0.75)/0.25, 0.0, 1.0));',
+    '  float y = (r3 - 0.5)*0.022 - 0.01;',
+    '  float mt = fract(uTime*(0.05 + 0.07*r3) + r1*7.0);',
+    '  if (mote > 0.5) { y = mt*mt*0.5; rad *= 1.0 + mt*0.25; }',
+    '  vec3 p = vec3(cos(ang)*rad, y, sin(ang)*rad*zK);',
     '  float sc, front;',
-    '  gl_Position = proj(p, uRot, sc, front);',
-    '  float tw = 0.6 + 0.4*sin(uTime*(1.0 + r1*3.0) + r0*30.0);',
-    '  vA = ap * tw * (wide > 0.5 ? 0.32 : 0.8) * (0.5 + 0.5*smoothstep(-0.8, 0.8, front)) * (1.0 - smoothstep(0.75, 1.7, rad)*0.7);',
-    '  vCol = aColS.rgb; vStar = 0.0;',
-    '  gl_PointSize = aColS.w * uDpr * sc * uSizeK;',
+    '  gl_Position = proj(p, 0.0, sc, front);',
+    '  float vis = smoothstep(rad - 0.02, rad + 0.14, wave);',
+    '  float flash = 1.0 + 2.2*exp(-abs(wave - rad)*10.0) * (1.0 - smoothstep(1.6, 2.4, wave));',
+    '  float rip = 1.0 + 0.45*exp(-pow((fract(uTime*0.11)*2.4 - rad)*7.0, 2.0));',
+    '  float tw = 0.55 + 0.45*sin(uTime*(0.8 + r1*2.6) + r0*40.0);',
+    '  float sfr = pow(0.5 + 0.5*sin(uTime*(0.9 + r3*2.0) + r1*50.0), 8.0);',
+    '  float fall = 1.0 - smoothstep(0.7, 1.58, rad);',
+    '  float haze = (1.0 - ring - spk - mote) * step(0.86, r3);',
+    '  float al = 0.54 * tw * (0.35 + 0.65*fall);',
+    '  al = mix(al, 0.06*(0.4 + 0.6*fall), haze);',
+    '  al = mix(al, 0.62*tw, ring);',
+    '  al = mix(al, (0.08 + 1.1*sfr) * (0.4 + 0.6*fall), spk);',
+    '  al = mix(al, 0.55*sin(mt*PI)*(0.6 + 0.4*tw), mote);',
+    '  float back = 0.55 + 0.45*smoothstep(-0.5, 0.3, p.z);',
+    '  vA = vis * flash * rip * al * back;',
+    '  vCol = aColS.rgb; vStar = spk;',
+    '  float sz = aColS.w * mix(1.0, 1.6 + 2.6*sfr, spk) * mix(1.0, 1.2, mote) * mix(1.0, 6.0, haze);',
+    '  gl_PointSize = sz * uDpr * sc * uSizeK;',
     '}'
   ].join('\n');
 
@@ -494,21 +515,22 @@
   }
   function envR(y) { return TREE_R * (1 - y); }
 
-  // 圣诞树：分层松枝裙摆（每层从枝根外展、再下垂成毛茸茸的层缘），按层面积分配粒子 → 下层蓬松、上层轻柔
+  // 圣诞树：7 层松枝裙摆。粒子集中在每层外表面的薄壳和下垂的层缘上 → 轮廓线清楚、一层压一层，看得出是一棵树
   var tree = (function () {
     var stride = 12, d = new Float32Array(N_TREE * stride);
-    var TIERS = 6, NB = MOBILE ? 520 : 760, branches = [], cumW = [], totW = 0, k, j, i;
-    function tierY(kk) { return Math.pow(clamp(kk / TIERS, 0, 1), 0.9); }
+    var TIERS = 7, NB = MOBILE ? 420 : 640, branches = [], cumW = [], totW = 0, k, j, i;
+    function tierY(kk) { return Math.pow(clamp(kk / TIERS, 0, 1), 0.88); }
     for (k = 0; k < TIERS; k++) {
-      var yb = tierY(k) + 0.012, yt = k === TIERS - 1 ? 0.975 : Math.min(0.99, tierY(k + 1) + 0.025);
+      var yb = tierY(k) + 0.01, yt = k === TIERS - 1 ? 0.985 : Math.min(0.99, tierY(k + 1) + 0.035);
       for (j = 0; j < NB; j++) {
-        var th = j * 2.39996 + k * 1.7 + R() * 0.7;
-        var hemK = 1.14 + 0.3 * R();                                    // 下摆外扩系数 → 一层压一层的裙摆
-        var r1 = envR(yb) * hemK + 0.006;
-        branches.push([yt - R() * 0.015, yb + gauss() * 0.012 - 0.075 * (hemK - 1.14),
-                       envR(yt) * (0.16 + 0.26 * R()), r1,
-                       Math.cos(th), Math.sin(th), 0.3 + 0.4 * R()]);
-        totW += Math.pow(r1, 1.35) + 0.0015; cumW.push(totW);
+        var th = j * 2.39996 + k * 1.7 + R() * 0.25;
+        var nT = 7 + k, tooth = Math.pow(Math.abs(Math.sin(th * nT * 0.5 + k * 0.9)), 0.7);
+        var hemK = 1.06 + 0.2 * tooth + 0.04 * R();                     // 层缘一簇簇枝梢外伸（锯齿状松枝），不是一圈圆环
+        var r1 = envR(yb) * hemK + 0.008;
+        branches.push([yt - R() * 0.01, yb + gauss() * 0.004,
+                       envR(yt) * (0.4 + 0.12 * R()), r1,
+                       Math.cos(th), Math.sin(th), 0.35 + 0.3 * R(), tooth]);
+        totW += Math.pow(r1, 1.25) + 0.0015; cumW.push(totW);
       }
     }
     function pickBranch(u) {
@@ -517,26 +539,37 @@
       return branches[a];
     }
     for (i = 0; i < N_TREE; i++) {
-      var o = i * stride, x, y, z, col, size = 1.8 + 2.5 * R() * R(), kind = 0, bright = 1, r = R();
-      if (r < 0.04) { // 内部微光填充（压暗，避免中心发紫发亮）
-        y = 1 - Math.sqrt(R()); var rr = envR(y) * 0.82 * Math.sqrt(R()), a = R() * 6.2832;
-        x = Math.cos(a) * rr; z = Math.sin(a) * rr; kind = 2; bright = 0.5;
-      } else if (r < 0.055) { // 树顶尖
-        y = 0.93 + R() * 0.07; var ra = R() * 0.022 * (1.25 - (y - 0.93) / 0.07 * 0.8), a2 = R() * 6.2832; x = Math.cos(a2) * ra; z = Math.sin(a2) * ra; bright = 0.7;
+      var o = i * stride, x, y, z, col = null, size = 1.7 + 2.3 * R() * R(), kind = 0, bright = 1, r = R();
+      if (r < 0.05) { // 内部微光填充（很暗，只给体积感）
+        y = 1 - Math.sqrt(R()); var rr = envR(y) * 0.8 * Math.sqrt(R()), a = R() * 6.2832;
+        x = Math.cos(a) * rr; z = Math.sin(a) * rr; kind = 2; bright = 0.32;
+      } else if (r < 0.065) { // 树顶尖
+        y = 0.93 + R() * 0.075; var ra = R() * 0.02 * (1.25 - (y - 0.93) / 0.075 * 0.85), a2 = R() * 6.2832; x = Math.cos(a2) * ra; z = Math.sin(a2) * ra; bright = 0.95;
       } else {
-        var br = pickBranch(R() * totW), y0 = br[0], y1 = br[1], r0 = br[2], r1 = br[3];
-        // 66% 的粒子压在下摆（层缘毛茸茸、发亮），其余铺在枝干上
-        var t = R() < 0.72 ? 0.6 + 0.4 * R() : 0.04 + 0.56 * R(), tr = Math.pow(t, 0.82);
+        var br = pickBranch(R() * totW), y0 = br[0], y1 = br[1], r0 = br[2], r1 = br[3], hem = false, q = R();
+        var t;
+        if (q < 0.52) { t = 0.86 + 0.14 * R(); hem = true; }        // 层缘
+        else if (q < 0.9) t = 0.1 + 0.76 * R();                    // 外表面薄壳
+        else t = 0.1 + 0.8 * R();
+        var tr = Math.pow(t, 0.8);
         var rad = r0 + (r1 - r0) * tr;
-        var by = y0 + (y1 - y0) * Math.pow(t, 1.22) + Math.sin(Math.PI * tr) * (y0 - y1) * br[6] * 0.45;
-        var spread = 0.003 + 0.046 * t * (r1 / TREE_R + 0.1);
+        var by = y0 + (y1 - y0) * Math.pow(t, 1.15) + Math.sin(Math.PI * tr) * (y0 - y1) * br[6] * 0.3;
+        var spread = 0.0025 + 0.014 * t * (r1 / TREE_R + 0.2);
+        if (q >= 0.9) { rad *= 0.7 + 0.25 * R(); spread *= 1.6; }  // 少量枝内
         x = br[4] * rad + gauss() * spread; z = br[5] * rad + gauss() * spread;
-        y = by + gauss() * spread * 0.75 - R() * spread * 0.7;
-        bright = (0.5 + 0.86 * Math.pow(t, 1.3)) * clamp((1 - y) * 2.1, 0.4, 1.0);
-        if (R() < 0.042 && t > 0.68) { kind = 1; size = 4.8 + R() * 4.8; bright = 1.15 * clamp((1 - y) * 2.1, 0.46, 1.0); }
+        y = by + gauss() * spread * 0.6;
+        if (hem) {                                                 // 层缘：针叶向外下方垂落、亮
+          var drop = Math.pow(R(), 1.5) * (0.012 + 0.07 * r1) * (0.5 + 0.8 * br[7]);
+          y -= drop; x += br[4] * drop * 0.35; z += br[5] * drop * 0.35;
+          bright = 1.2 * clamp((1 - y) * 1.9, 0.66, 1.0);
+          col = pickColor({ white: 0.26, soft: 0.26, pink: 0.28, gold: 0.2 });
+        } else if (q < 0.9) {
+          bright = (0.34 + 0.6 * Math.pow(t, 1.3)) * clamp((1 - y) * 2.0, 0.5, 1.0);
+        } else { bright = 0.38; kind = 2; }
+        if (R() < 0.04 && t > 0.6) { kind = 1; size = 4.6 + R() * 4.6; bright = 1.15 * clamp((1 - y) * 2.1, 0.5, 1.0); col = null; }
       }
-      y = clamp(y, 0, 1.012);
-      col = kind === 1 ? pickColor({ white: 0.30, gold: 0.50, pink: 0.20 }) :
+      y = clamp(y, -0.01, 1.012);
+      if (!col) col = kind === 1 ? pickColor({ white: 0.30, gold: 0.50, pink: 0.20 }) :
             pickColor({ pink: 0.36, soft: 0.15, white: 0.13, gold: 0.28, blue: 0.045, lilac: 0.035 });
       d[o] = Math.sqrt(x * x + z * z); d[o + 1] = Math.atan2(z, x); d[o + 2] = y;
       d[o + 3] = R(); d[o + 4] = R(); d[o + 5] = R(); d[o + 6] = R();
@@ -642,9 +675,9 @@
   var ground = (function () {
     var d = new Float32Array(N_GROUND * 8);
     for (var i = 0; i < N_GROUND; i++) {
-      var o = i * 8, col = pickColor({ pink: 0.36, soft: 0.14, gold: 0.28, blue: 0.22 });
+      var o = i * 8, col = pickColor({ pink: 0.34, soft: 0.2, gold: 0.24, white: 0.08, blue: 0.1, lilac: 0.04 });
       d[o] = R(); d[o + 1] = R(); d[o + 2] = R(); d[o + 3] = R();
-      d[o + 4] = col[0]; d[o + 5] = col[1]; d[o + 6] = col[2]; d[o + 7] = 1.0 + R() * 1.5;
+      d[o + 4] = col[0]; d[o + 5] = col[1]; d[o + 6] = col[2]; d[o + 7] = 0.9 + R() * 1.4;
     }
     return makeBuf(d, [['aRnd', 4], ['aColS', 4]]);
   })();
